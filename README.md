@@ -1,76 +1,102 @@
-# Skripsi - Real-Time Notification System
 
-## Overview
-This project implements a full real-time notification system using Django Channels, Celery, and Redis for an e-commerce application.
 
-## Features
-- Real-time in-app notifications using WebSockets
-- Asynchronous task processing with Celery
-- Daily birthday and loyalty checks
-- Automatic discount creation for eligible customers
-- Toast notifications and badge updates in real-time
+````markdown
+# 🛒 Proyek Barokah (Django E-Commerce)
 
-## Technology Stack
-- Django 4.2
-- Django Channels 4.0
-- Celery 5.3
-- Redis 5.0
-- Daphne 4.0
+Proyek ini dibangun menggunakan Django dengan Jazzmin untuk Admin, dan Celery/Redis untuk manajemen tugas asinkron (Notifikasi, Diskon Otomatis, dan Tugas Latar Belakang).
 
-## Implementation Details
+## 🚀 Cara Menjalankan Aplikasi (Setup Development)
 
-### Files Created/Modified
+Untuk menjalankan semua fungsionalitas aplikasi (Web, Admin, Notifikasi Real-time, dan Tugas Terjadwal) secara penuh, Anda perlu menjalankan **empat terminal** secara simultan.
 
-1. **Project Configuration**
-   - `ProyekBarokah/settings.py` - Added Channels, Celery configuration
-   - `ProyekBarokah/asgi.py` - ASGI application for WebSocket support
-   - `ProyekBarokah/celery.py` - Celery configuration
-   - `ProyekBarokah/__init__.py` - Celery app initialization
+### Prasyarat
 
-2. **Task Management**
-   - `admin_dashboard/tasks.py` - Celery tasks for notifications and birthday checks
-   - `admin_dashboard/management/commands/check_birthday.py` - Updated to use Celery task
+Pastikan Anda telah menginstal dan menjalankan layanan **Redis Server** (berjalan di port default `6379`).
 
-3. **WebSocket Implementation**
-   - `admin_dashboard/routing.py` - WebSocket URL routing
-   - `admin_dashboard/consumers.py` - WebSocket consumer for real-time notifications
+### 1. Aktivasi Environment
 
-4. **Frontend Integration**
-   - `templates/base.html` - JavaScript for WebSocket connection and real-time updates
+Buka terminal pertama, navigasi ke direktori utama proyek, dan aktifkan *virtual environment* Anda:
 
-5. **Admin Integration**
-   - `admin_dashboard/admin.py` - Updated to use Celery tasks for notifications
-   - `admin_dashboard/views.py` - Updated to use Celery tasks for notifications
+```bash
+# Ganti dengan nama environment Anda jika berbeda
+source env1/bin/activate
+# atau
+.\env1\Scripts\activate
+````
 
-## Setup Instructions
+Semua perintah berikut diasumsikan dijalankan di dalam *virtual environment* (`(env1)`).
 
-1. Install Redis server and start it
-2. Install dependencies: `pip install -r requirements.txt`
-3. Run Django migrations: `python manage.py migrate`
-4. Start Celery worker: `celery -A ProyekBarokah worker --loglevel=info`
-5. Start Celery beat scheduler: `celery -A ProyekBarokah beat --loglevel=info`
-6. Start Django server with Daphne: `daphne ProyekBarokah.asgi:application`
+-----
 
-## How It Works
+## 💻 Jalankan 4 Terminal
 
-1. **Notification Creation**: When events occur (order status changes, product updates, etc.), Celery tasks are triggered to create notifications in the database and send them via WebSocket.
+Buka empat jendela terminal terpisah.
 
-2. **Real-time Updates**: Connected clients receive notifications instantly through WebSocket connections and update the UI without page refresh.
+### Terminal 1: Web Server (Django)
 
-3. **Daily Checks**: Celery Beat runs a daily task to check for customer birthdays and loyalty status, automatically creating discounts and sending notifications.
+Terminal ini menjalankan aplikasi web utama, melayani permintaan HTTP, dan menampilkan Dasbor Admin.
 
-4. **Frontend Experience**: Users see toast notifications and badge updates in real-time when new notifications arrive.
+```bash
+python manage.py runserver 8001
+```
 
-## Key Components
+  * **Tujuan:** Mengakses aplikasi melalui *browser* di `http://127.0.0.1:8001/`.
+  * **Catatan:** Menggunakan port `8001` sesuai konfigurasi Anda.
 
-### Celery Tasks
-- `send_notification_task` - Creates database notifications and sends via WebSocket
-- `check_birthday_and_loyalty_task` - Daily check for birthday/loyalty customers
+-----
 
-### WebSocket Consumer
-- `NotificationConsumer` - Handles WebSocket connections and message distribution
+### Terminal 2: Celery Worker (Pemroses Tugas Asinkron)
 
-### Frontend JavaScript
-- Manages WebSocket connection
-- Updates notification badges
-- Displays toast notifications
+Terminal ini bertanggung jawab untuk **mengeksekusi tugas-tugas** yang dikirim ke antrian Redis secara *real-time* (misalnya, Notifikasi, Diskon Manual).
+
+```bash
+celery -A ProyekBarokah worker --loglevel=info -P solo
+```
+
+  * **Tujuan:** Memproses tugas seperti `send_notification_task` yang dipicu oleh aktivitas pengguna atau admin.
+  * `--loglevel=info -P solo`: Mode solo direkomendasikan untuk pengembangan dan *debugging* Windows.
+
+-----
+
+### Terminal 3: Celery Beat (Penjadwal Tugas Terjadwal)
+
+Terminal ini bertindak sebagai "detak jantung" yang **memicu tugas-tugas terjadwal** sesuai interval yang ditentukan (misalnya, setiap hari pada tengah malam).
+
+```bash
+celery -A ProyekBarokah beat -l info --scheduler django_celery_beat.schedulers.DatabaseScheduler
+```
+
+  * **Tujuan:** Memastikan tugas harian seperti **`check_birthday_and_loyalty_task`** (Diskon Ulang Tahun Otomatis) dieksekusi tepat waktu.
+
+-----
+
+### Terminal 4: Redis Server (Broker Pesan & Channel Layer)
+
+Terminal ini menjalankan **Broker Pesan** (Antrian Tugas Celery) dan **Channel Layer** (Notifikasi Real-time/Websockets). Redis harus berjalan sebelum Celery dan Server Web dapat berfungsi penuh.
+
+**Jika Redis diinstal secara lokal:**
+
+```bash
+redis-server
+```
+
+  * **Tujuan:** Menyediakan antrian (broker) yang menghubungkan Celery Beat/Web dengan Celery Worker, serta menangani komunikasi WebSocket (*real-time notification*).
+
+-----
+
+### 🛑 Penting\! (Jika Notifikasi Gagal)
+
+Jika Anda mengalami masalah notifikasi *real-time* meskipun semua Celery berjalan, pastikan `ASGI_APPLICATION` di `settings.py` sudah dikonfigurasi dengan benar, dan Anda telah menginstal `channels` dan `channels-redis`. (Masalah ini seharusnya sudah teratasi).
+
+```python
+# settings.py
+ASGI_APPLICATION = 'ProyekBarokah.asgi.application'
+CHANNEL_LAYERS = {
+    'default': {
+        'BACKEND': 'channels_redis.core.RedisChannelLayer',
+        'CONFIG': {
+            'hosts': [('127.0.0.1', 6379)],
+        },
+    },
+}
+```
