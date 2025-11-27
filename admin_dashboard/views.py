@@ -208,6 +208,26 @@ def produk_list(request):
             # Fallback if method doesn't work
             top_products_ids = []
     
+    # Check for new discount scopes
+    all_products_discount = None
+    cart_threshold_discount = None
+    if pelanggan:
+        # Check for ALL_PRODUCTS discount
+        all_products_discount = DiskonPelanggan.objects.filter(
+            idPelanggan_id=pelanggan_id,
+            scope_diskon='ALL_PRODUCTS',
+            status='aktif',
+            berlaku_sampai__gte=timezone.now()
+        ).first()
+        
+        # Check for CART_THRESHOLD discount
+        cart_threshold_discount = DiskonPelanggan.objects.filter(
+            idPelanggan_id=pelanggan_id,
+            scope_diskon='CART_THRESHOLD',
+            status='aktif',
+            berlaku_sampai__gte=timezone.now()
+        ).first()
+    
     # Add discount information to each product
     for p in produk:
         # Check for product-specific discount first (Priority 1)
@@ -226,6 +246,15 @@ def produk_list(request):
                     idProduk__isnull=True,  # General discount (not product-specific)
                     status='aktif'
                 ).first()
+        
+        # If no manual discount, check for new discount scopes
+        if not diskon_produk:
+            # Check for ALL_PRODUCTS discount
+            if all_products_discount:
+                diskon_produk = all_products_discount
+            # Check for CART_THRESHOLD discount (only show if cart meets threshold)
+            elif cart_threshold_discount and total_cart_value >= (cart_threshold_discount.minimum_cart_total or Decimal('0')):
+                diskon_produk = cart_threshold_discount
         
         # P2-A: Only show birthday discount label for top 3 favorite products (Loyal + Birthday)
         if not diskon_produk and qualifies_for_p2a and p.id in top_products_ids:
@@ -770,6 +799,21 @@ def proses_pembayaran(request):
                     # Customer qualifies for P2-A: Loyalitas Permanen (Loyal + Birthday)
                     qualifies_for_p2a = is_birthday and is_loyal
                     
+                    # Check for new discount scopes
+                    all_products_discount = DiskonPelanggan.objects.filter(
+                        idPelanggan_id=pelanggan_id,
+                        scope_diskon='ALL_PRODUCTS',
+                        status='aktif',
+                        berlaku_sampai__gte=timezone.now()
+                    ).first()
+                    
+                    cart_threshold_discount = DiskonPelanggan.objects.filter(
+                        idPelanggan_id=pelanggan_id,
+                        scope_diskon='CART_THRESHOLD',
+                        status='aktif',
+                        berlaku_sampai__gte=timezone.now()
+                    ).first()
+                    
                     # Validate stock for all items in cart before processing payment
                     adjusted_items = []
                     items_to_remove = []
@@ -834,6 +878,15 @@ def proses_pembayaran(request):
                                 idProduk__isnull=True,  # General discount
                                 status='aktif'
                             ).first()
+                        
+                        # If no manual discount, check for new discount scopes
+                        if not diskon_produk:
+                            # Check for ALL_PRODUCTS discount
+                            if all_products_discount:
+                                diskon_produk = all_products_discount
+                            # Check for CART_THRESHOLD discount (only apply if cart meets threshold)
+                            elif cart_threshold_discount and total_cart_value >= (cart_threshold_discount.minimum_cart_total or Decimal('0')):
+                                diskon_produk = cart_threshold_discount
                         
                         # If no manual discount found, check for birthday discounts (Priority 2)
                         if not diskon_produk:
