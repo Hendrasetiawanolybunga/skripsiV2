@@ -358,6 +358,26 @@ def keranjang(request):
     
     # Birthday notifications are now handled by the management command
     # No need to trigger them from the cart view
+    
+    # Check for new discount scopes
+    all_products_discount = None
+    cart_threshold_discount = None
+    if pelanggan_id:
+        # Check for ALL_PRODUCTS discount
+        all_products_discount = DiskonPelanggan.objects.filter(
+            idPelanggan_id=pelanggan_id,
+            scope_diskon='ALL_PRODUCTS',
+            status='aktif',
+            berlaku_sampai__gte=timezone.now()
+        ).first()
+        
+        # Check for CART_THRESHOLD discount
+        cart_threshold_discount = DiskonPelanggan.objects.filter(
+            idPelanggan_id=pelanggan_id,
+            scope_diskon='CART_THRESHOLD',
+            status='aktif',
+            berlaku_sampai__gte=timezone.now()
+        ).first()
 
     for produk_id, jumlah in keranjang_belanja.items():
         produk = get_object_or_404(Produk, pk=produk_id)
@@ -383,6 +403,15 @@ def keranjang(request):
                 idProduk__isnull=True,  # General discount
                 status='aktif'
             ).first()
+        
+        # If no manual discount, check for new discount scopes
+        if not diskon_produk:
+            # Check for ALL_PRODUCTS discount
+            if all_products_discount:
+                diskon_produk = all_products_discount
+            # Check for CART_THRESHOLD discount (only apply if cart meets threshold)
+            elif cart_threshold_discount and total_cart_value >= (cart_threshold_discount.minimum_cart_total or Decimal('0')):
+                diskon_produk = cart_threshold_discount
         
         # Birthday discount logic has been moved to the checkout process
         # No birthday discount applied in the cart view
@@ -958,6 +987,15 @@ def proses_pembayaran(request):
                 idProduk__isnull=True,  # General discount
                 status='aktif'
             ).first()
+        
+        # If no manual discount, check for new discount scopes
+        if not diskon_produk:
+            # Check for ALL_PRODUCTS discount
+            if all_products_discount:
+                diskon_produk = all_products_discount
+            # Check for CART_THRESHOLD discount (only apply if cart meets threshold)
+            elif cart_threshold_discount and total_cart_value >= (cart_threshold_discount.minimum_cart_total or Decimal('0')):
+                diskon_produk = cart_threshold_discount
         
         if diskon_produk:
             diskon = diskon_produk
